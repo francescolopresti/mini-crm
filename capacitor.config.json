@@ -1,0 +1,7 @@
+{
+  "appId": "it.lopretech.minicrm",
+  "appName": "Mini CRM",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": { "backgroundColor": "#f2f5f7", "allowMixedContent": false, "webContentsDebuggingEnabled": false, "adjustMarginsForEdgeToEdge": "force" }
+}

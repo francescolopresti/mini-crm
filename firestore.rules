@@ -1,0 +1,203 @@
+rules_version = '2';
+// Mini CRM — regole di accesso. Tutto ciò che non è esplicitamente permesso è vietato.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Identità ----------
+    // Solo account email+password con indirizzo email verificato.
+    function authed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function uid() { return request.auth.uid; }
+    function memberPath(cid) { return /databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid); }
+    function companyPath(cid) { return /databases/$(database)/documents/companies/$(cid); }
+    function isMember(cid) { return authed() && exists(memberPath(cid)); }
+    function myRole(cid) { return get(memberPath(cid)).data.role; }
+    function isAdmin(cid) { return isMember(cid) && myRole(cid) == 'admin'; }
+    function canWrite(cid) { return isMember(cid) && myRole(cid) in ['admin', 'editor']; }
+
+    // ---------- Validazione ----------
+    function s(d, k, max) { return d[k] is string && d[k].size() <= max; }
+    function req(d, k, max) { return d[k] is string && d[k].size() > 0 && d[k].size() <= max; }
+    function money(d, k) { return d[k] is int && d[k] >= 0 && d[k] <= 100000000000; }
+    function day(d, k) { return d[k] is string && (d[k] == '' || d[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')); }
+    function stampKeys() { return ['createdAt', 'createdBy', 'updatedAt', 'updatedBy']; }
+    function created() {
+      let d = request.resource.data;
+      return d.createdBy == uid() && d.createdAt == request.time && d.updatedBy == uid() && d.updatedAt == request.time;
+    }
+    function updated() {
+      let d = request.resource.data;
+      return d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt
+        && d.updatedBy == uid() && d.updatedAt == request.time;
+    }
+
+    function contactOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kind', 'name', 'company', 'role', 'email', 'phone', 'address', 'vat', 'status', 'leadStage', 'source', 'notes', 'marketing'].concat(stampKeys()))
+        && d.kind in ['persona', 'azienda'] && req(d, 'name', 160) && s(d, 'company', 160) && s(d, 'role', 100)
+        && s(d, 'email', 254) && s(d, 'phone', 40) && s(d, 'address', 300) && s(d, 'vat', 32)
+        && d.status in ['lead', 'cliente', 'perso'] && d.leadStage in ['nuovo', 'contattato', 'qualificato']
+        && s(d, 'source', 60) && s(d, 'notes', 5000) && d.marketing is bool;
+    }
+    function dealOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title', 'contactId', 'value', 'stage', 'probability', 'expected', 'notes', 'lostReason', 'closedOn'].concat(stampKeys()))
+        && req(d, 'title', 160) && req(d, 'contactId', 64) && money(d, 'value')
+        && d.stage in ['nuova', 'analisi', 'proposta', 'negoziazione', 'vinta', 'persa']
+        && d.probability is int && d.probability >= 0 && d.probability <= 100
+        && day(d, 'expected') && day(d, 'closedOn') && s(d, 'notes', 5000) && s(d, 'lostReason', 300);
+    }
+    function quoteOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['number', 'title', 'contactId', 'dealId', 'date', 'validUntil', 'items', 'discount', 'status', 'notes'].concat(stampKeys()))
+        && req(d, 'number', 40) && s(d, 'title', 160) && req(d, 'contactId', 64) && s(d, 'dealId', 64)
+        && day(d, 'date') && day(d, 'validUntil') && d.items is list && d.items.size() >= 1 && d.items.size() <= 60
+        && d.discount is number && d.discount >= 0 && d.discount <= 100
+        && d.status in ['bozza', 'inviato', 'accettato', 'rifiutato'] && s(d, 'notes', 3000);
+    }
+    function taskOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title', 'type', 'due', 'time', 'contactId', 'dealId', 'assignee', 'done', 'doneOn', 'notes'].concat(stampKeys()))
+        && req(d, 'title', 200) && d.type in ['chiamata', 'email', 'incontro', 'altro'] && day(d, 'due') && s(d, 'time', 5)
+        && s(d, 'contactId', 64) && s(d, 'dealId', 64) && s(d, 'assignee', 128) && d.done is bool && day(d, 'doneOn') && s(d, 'notes', 3000);
+    }
+    function saleOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['description', 'contactId', 'dealId', 'quoteId', 'date', 'amount', 'paid', 'notes'].concat(stampKeys()))
+        && req(d, 'description', 200) && req(d, 'contactId', 64) && s(d, 'dealId', 64) && s(d, 'quoteId', 64)
+        && day(d, 'date') && money(d, 'amount') && d.paid is bool && s(d, 'notes', 3000);
+    }
+
+    // ---------- Profilo utente: solo il puntatore alla propria azienda ----------
+    match /users/{user} {
+      allow read, delete: if authed() && user == uid();
+      allow create, update: if authed() && user == uid()
+        && request.resource.data.keys().hasOnly(['companyId'])
+        && request.resource.data.companyId is string && request.resource.data.companyId.size() <= 64;
+    }
+
+    // ---------- Azienda ----------
+    match /companies/{cid} {
+      function companyOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'vat', 'address', 'email', 'phone', 'quotePrefix', 'terms', 'ownerId', 'createdAt'])
+          && req(d, 'name', 160) && s(d, 'vat', 32) && s(d, 'address', 300) && s(d, 'email', 254)
+          && s(d, 'phone', 40) && s(d, 'quotePrefix', 10) && s(d, 'terms', 2000);
+      }
+      allow get: if isMember(cid);
+      allow create: if authed() && companyOk()
+        && request.resource.data.ownerId == uid() && request.resource.data.createdAt == request.time
+        && getAfter(memberPath(cid)).data.role == 'admin';
+      allow update: if isAdmin(cid) && companyOk()
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin(cid) && resource.data.ownerId == uid();
+
+      // Colleghi. Si entra solo creando l'azienda oppure con un invito valido.
+      match /members/{member} {
+        function memberOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['role', 'name', 'email', 'joinedAt'])
+            && d.role in ['admin', 'editor', 'viewer'] && req(d, 'name', 120) && d.email == request.auth.token.email
+            && d.joinedAt == request.time;
+        }
+        function invitePath() { return /databases/$(database)/documents/companies/$(cid)/invites/$(request.auth.token.email); }
+        function isOwner(m) { return exists(companyPath(cid)) && get(companyPath(cid)).data.ownerId == m; }
+
+        allow read: if isMember(cid);
+        allow create: if authed() && member == uid() && memberOk() && (
+          // fondatore: azienda creata nella stessa operazione
+          (!exists(companyPath(cid)) && getAfter(companyPath(cid)).data.ownerId == uid() && request.resource.data.role == 'admin')
+          // invitato: ruolo deciso dall'amministratore, invito usa e getta e non scaduto
+          || (exists(companyPath(cid)) && exists(invitePath())
+              && get(invitePath()).data.role == request.resource.data.role
+              && get(invitePath()).data.expiresAt > request.time
+              && !existsAfter(invitePath()))
+        );
+        allow update: if isAdmin(cid) && member != uid() && !isOwner(member)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['admin', 'editor', 'viewer'];
+        allow delete: if isMember(cid) && !isOwner(member) && (member == uid() || isAdmin(cid));
+      }
+
+      // Inviti: l'id del documento è l'email invitata.
+      match /invites/{email} {
+        allow get: if isAdmin(cid) || (authed() && request.auth.token.email == email);
+        allow list: if isAdmin(cid);
+        allow create, update: if isAdmin(cid)
+          && request.resource.data.keys().hasOnly(['role', 'companyName', 'createdBy', 'expiresAt'])
+          && request.resource.data.role in ['admin', 'editor', 'viewer']
+          && req(request.resource.data, 'companyName', 160)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt < request.time + duration.value(8, 'd')
+          && email == email.lower() && email.size() <= 254;
+        allow delete: if isAdmin(cid) || (authed() && request.auth.token.email == email);
+      }
+
+      // Dati del CRM
+      match /contacts/{id} {
+        allow read: if isMember(cid);
+        allow create: if canWrite(cid) && contactOk() && created();
+        allow update: if canWrite(cid) && contactOk() && updated();
+        allow delete: if isAdmin(cid);
+      }
+      match /deals/{id} {
+        allow read: if isMember(cid);
+        allow create: if canWrite(cid) && dealOk() && created();
+        allow update: if canWrite(cid) && dealOk() && updated();
+        allow delete: if isAdmin(cid);
+      }
+      match /quotes/{id} {
+        allow read: if isMember(cid);
+        // Il numero deve essere quello appena assegnato dal contatore: niente doppioni.
+        allow create: if canWrite(cid) && quoteOk() && created()
+          && getAfter(/databases/$(database)/documents/companies/$(cid)/counters/quotes).data.last == request.resource.data.number
+          && (!exists(/databases/$(database)/documents/companies/$(cid)/counters/quotes)
+              || get(/databases/$(database)/documents/companies/$(cid)/counters/quotes).data.last != request.resource.data.number);
+        allow update: if canWrite(cid) && quoteOk() && updated()
+          && request.resource.data.number == resource.data.number;
+        allow delete: if isAdmin(cid);
+      }
+      match /tasks/{id} {
+        allow read: if isMember(cid);
+        allow create: if canWrite(cid) && taskOk() && created();
+        allow update: if canWrite(cid) && taskOk() && updated();
+        allow delete: if canWrite(cid);
+      }
+      match /sales/{id} {
+        allow read: if isMember(cid);
+        allow create: if canWrite(cid) && saleOk() && created();
+        allow update: if canWrite(cid) && saleOk() && updated();
+        allow delete: if isAdmin(cid);
+      }
+
+      match /counters/quotes {
+        function counterOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['year', 'n', 'last']) && d.year is int && d.n is int && req(d, 'last', 40);
+        }
+        allow get: if isMember(cid);
+        allow create: if canWrite(cid) && counterOk() && request.resource.data.n == 1;
+        allow update: if canWrite(cid) && counterOk() && (
+          (request.resource.data.year == resource.data.year && request.resource.data.n == resource.data.n + 1)
+          || (request.resource.data.year > resource.data.year && request.resource.data.n == 1));
+        allow delete: if isAdmin(cid) && !existsAfter(companyPath(cid));
+      }
+
+      // Registro attività: si può solo aggiungere. Si cancella soltanto insieme all'azienda.
+      match /log/{id} {
+        allow read: if isAdmin(cid);
+        allow create: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['at', 'uid', 'name', 'action', 'entity', 'entityId', 'label'])
+          && request.resource.data.uid == uid() && request.resource.data.at == request.time
+          && s(request.resource.data, 'name', 120) && s(request.resource.data, 'action', 30) && s(request.resource.data, 'entity', 30)
+          && s(request.resource.data, 'entityId', 254) && s(request.resource.data, 'label', 200);
+        allow delete: if isAdmin(cid) && !existsAfter(companyPath(cid));
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "mini-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mini CRM: contatti, lead, trattative, preventivi, follow-up e vendite. PWA + APK Android.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/build.mjs --demo",
+    "test": "node --test test/model.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-minicrm \"node --test test/rules.test.mjs\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.0",
+    "firebase": "^13.5.1",
+    "jspdf": "^4.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6"
+  }
+}
