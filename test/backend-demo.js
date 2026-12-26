@@ -1,0 +1,33 @@
+// Finto backend in memoria, solo per le prove dell'interfaccia. Non finisce mai nell'app pubblicata.
+import { nextQuoteNumber, iso, addDays, newContact } from '../src/js/model.js';
+const D = n => addDays(iso(), n), subs = {}, q = new URLSearchParams(location.search);
+let user = q.has('auth') ? null : { uid: 'u1', email: 'anna@demo.it', name: 'Anna Demo', verified: !q.has('verify') }, cb0, n = 100;
+const role = q.get('role') || 'admin';
+const c = (id, name, o) => ({ id, ...newContact({ name, ...o }) });
+const DB = { company: { id: 'c1', name: 'Studio Aurora', vat: '01234567890', address: 'Via Esempio 12, Milano', email: 'info@demo.it', phone: '02 0000000', quotePrefix: 'PREV', terms: 'Pagamento a 30 giorni dalla data di accettazione.', ownerId: role === 'admin' ? 'u1' : 'u2' },
+  members: [{ id: 'u1', name: 'Anna Demo', email: 'anna@demo.it', role }, { id: 'u2', name: 'Luca Prova', email: 'luca@demo.it', role: role === 'admin' ? 'editor' : 'admin' }], invites: [], log: [],
+  contacts: q.has('empty') ? [] : [c('k1', 'Giulia Ferri', { company: 'Ferri Arredamenti', role: 'Titolare', email: 'giulia@ferri.example', phone: '333 1234567', status: 'cliente', source: 'Passaparola', notes: 'Preferisce essere chiamata al mattino.' }), c('k2', 'Marco Riva', { company: 'Riva & Figli', email: 'marco@riva.example', phone: '+39 347 7654321', status: 'cliente' }), c('k3', 'Trattoria del Borgo', { kind: 'azienda', status: 'lead', phone: '02 5550000', leadStage: 'contattato', source: 'Sito' }), c('k4', 'Sara Conti', { status: 'lead', email: 'sara@conti.example', leadStage: 'nuovo', source: 'Instagram' }), c('k5', 'Officine Neri', { status: 'lead', leadStage: 'qualificato', phone: '348 1112223', company: 'Officine Neri Srl' }), c('k6', '<img src=x onerror=alert(1)>', { status: 'perso' })],
+  deals: [['d1', 'Nuovo sito vetrina', 'k1', 450000, 'proposta', 50], ['d2', 'Assistenza annuale', 'k2', 180000, 'negoziazione', 75], ['d3', 'Menu digitale', 'k3', 90000, 'nuova', 10], ['d4', 'Rete ufficio', 'k5', 320000, 'analisi', 30], ['d5', 'Catalogo online', 'k1', 260000, 'vinta', 100], ['d6', 'Gestione social', 'k4', 60000, 'persa', 0]].map(([id, title, contactId, value, stage, probability]) => ({ id, title, contactId, value, stage, probability, expected: D(20), notes: '', lostReason: stage === 'persa' ? 'Budget rimandato' : '', closedOn: '' })),
+  quotes: [{ id: 'q1', number: 'PREV-2026-001', title: 'Nuovo sito vetrina', contactId: 'k1', dealId: 'd1', date: D(-6), validUntil: D(24), discount: 5, status: 'inviato', notes: 'Consegna in 4 settimane.', items: [{ desc: 'Progettazione e sviluppo sito, 6 pagine', qty: 1, price: 380000, vat: 22 }, { desc: 'Servizio fotografico', qty: 1.5, price: 40000, vat: 22 }, { desc: 'Manuale stampato', qty: 2, price: 2500, vat: 4 }] }, { id: 'q2', number: 'PREV-2026-002', title: 'Assistenza annuale', contactId: 'k2', dealId: 'd2', date: D(-40), validUntil: D(-10), discount: 0, status: 'inviato', notes: '', items: [{ desc: 'Assistenza', qty: 12, price: 15000, vat: 22 }] }],
+  tasks: [['t1', 'Richiamare per il preventivo', 'chiamata', -1, 'k1', 'd1', '10:00'], ['t2', 'Mandare contratto', 'email', 0, 'k2', 'd2', ''], ['t3', 'Sopralluogo in ufficio', 'incontro', 3, 'k5', 'd4', '15:30']].map(([id, title, type, d, contactId, dealId, time]) => ({ id, title, type, due: D(d), time, contactId, dealId, assignee: 'u1', done: false, doneOn: '', notes: '' })),
+  sales: [[-2, 260000, false], [-35, 140000, true], [-66, 310000, true], [-97, 85000, true], [-128, 190000, true]].map(([d, amount, paid], i) => ({ id: 's' + i, description: ['Catalogo online', 'Consulenza', 'Impianto rete', 'Formazione', 'Restyling logo'][i], contactId: i % 2 ? 'k2' : 'k1', dealId: i ? '' : 'd5', quoteId: '', date: D(d), amount, paid, notes: '' })) };
+let counter = { year: 2026, n: 2 };
+const fire = k => (subs[k] || []).forEach(f => f([...DB[k]]));
+const ts = () => { const d = new Date(); return { toDate: () => d, toMillis: () => +d }; };
+const log = (action, entity, label) => { DB.log.unshift({ id: 'l' + n++, name: user.name, action, entity, label, at: ts() }); fire('log'); };
+export const isTrusted = () => false;
+export const onUser = f => { cb0 = f; setTimeout(() => f(user)); };
+export const signIn = async (e, p) => { if (p !== 'Demo-password-123') throw { code: 'auth/invalid-credential' }; user = { uid: 'u1', email: e, name: 'Anna Demo', verified: true }; cb0(user); };
+export const signUp = async (name, email) => { user = { uid: 'u1', email, name, verified: false }; cb0(user); };
+export const refreshUser = async () => ({ ...user, verified: true }), resendVerification = async () => {}, resetPassword = async () => {}, signOut = async () => { user = null; }, reauth = async () => {}, changePassword = async () => {}, leaveCompany = async () => {}, deleteAccount = async () => {};
+export const myCompanyId = async () => (q.has('new') ? null : 'c1demo00'), createCompany = async name => { DB.company.name = name; return 'c1demo00'; }, acceptInvite = async () => { throw { code: 'crm/no-invite' }; };
+export const watchCompany = (cid, f) => { setTimeout(() => f(DB.company)); subs.company = [f]; return () => {}; };
+export const watch = (cid, k, f) => { (subs[k] ||= []).push(f); setTimeout(() => f([...DB[k]])); return () => { subs[k] = subs[k].filter(x => x !== f); }; };
+export const watchSync = () => () => {}, watchLog = (cid, f) => watch(cid, 'log', f);
+export function save(cid, k, id, data, label, action) { if (id) DB[k] = DB[k].map(x => (x.id === id ? { ...x, ...data } : x)); else { id = 'n' + n++; DB[k].push({ id, ...data }); } fire(k); log(action || (id ? 'modifica' : 'creazione'), k, label); return { id, done: Promise.resolve() }; }
+export const remove = async (cid, k, id, label) => { DB[k] = DB[k].filter(x => x.id !== id); fire(k); log('eliminazione', k, label); };
+export const createQuote = async (cid, d, p) => { counter = nextQuoteNumber(counter, 2026, p); const id = 'n' + n++; DB.quotes.push({ id, ...d, number: counter.last }); fire('quotes'); return { id, number: counter.last }; };
+export const importContacts = async (cid, l) => { l.forEach(x => DB.contacts.push({ id: 'n' + n++, ...x })); fire('contacts'); }, logEvent = async () => {};
+export const updateCompany = async (cid, d) => { Object.assign(DB.company, d); subs.company.forEach(f => f({ ...DB.company })); };
+export const invite = async (cid, cn, email, r) => { DB.invites.push({ id: email, role: r, expiresAt: { toMillis: () => Date.now() + 1e8 } }); fire('invites'); }, revokeInvite = async (cid, e) => { DB.invites = DB.invites.filter(i => i.id !== e); fire('invites'); }, setRole = async () => {}, removeMember = async () => {};
+export const errorText = e => e?.code || 'Errore';
