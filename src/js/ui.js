@@ -40,11 +40,12 @@ export const chip = (label, tone = '') => h('span.chip', { class: tone }, label)
 export const empty = (title, text, action) => h('div.empty', null, h('strong', null, title), h('p', null, text), action);
 
 let box;
+const toastHost = not => [...document.querySelectorAll('dialog[open]')].filter(d => d !== not).pop() || document.body;
 export function toast(msg, bad) {
   // Il contenitore vive nella finestra aperta, altrimenti resterebbe sotto al suo sfondo.
   box?.remove();
   box = h('div.toast', { role: 'status', class: bad ? 'bad' : '' }, msg);
-  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(box);
+  toastHost().append(box);
   const b = box;
   setTimeout(() => b.remove(), bad ? 6000 : 3000);
 }
@@ -52,7 +53,10 @@ export function toast(msg, bad) {
 export function dialog(title, body, { wide, onclose } = {}) {
   const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title },
     h('header', null, h('h2', null, title), iconBtn('x', 'Chiudi', () => d.close())), body);
-  d.addEventListener('close', () => { d.remove(); onclose?.(); });
+  d.addEventListener('close', () => {
+    if (box && d.contains(box)) toastHost(d).append(box); // il messaggio sopravvive alla finestra
+    d.remove(); onclose?.();
+  });
   document.body.append(d);
   d.showModal();
   return d;
