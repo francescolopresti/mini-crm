@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-test/
+demo/
+android/
+*.jks
+*.keystore
+.env*
+*.log
