@@ -11,17 +11,19 @@ import {
 } from 'firebase/firestore';
 import { firebaseConfig } from './firebase-config.js';
 import { nextQuoteNumber } from './model.js';
+import { connectTest } from './emulator.js'; // vuoto nell'app pubblicata
 
 const app = initializeApp(firebaseConfig);
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 auth.languageCode = 'it';
+connectTest(auth);
 let db;
 const TRUST = 'minicrm:trusted';
 export const isTrusted = () => localStorage.getItem(TRUST) === '1';
 
 // Su un dispositivo non personale i dati restano solo in memoria.
 function openDb() {
-  if (!db) db = initializeFirestore(app, { localCache: isTrusted() ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : memoryLocalCache() });
+  if (!db) { db = initializeFirestore(app, { localCache: isTrusted() ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : memoryLocalCache() }); connectTest(null, db); }
   return db;
 }
 const wrap = u => u && { uid: u.uid, email: u.email, name: u.displayName || u.email, verified: u.emailVerified };
