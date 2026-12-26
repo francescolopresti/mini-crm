@@ -48,7 +48,8 @@ Poi in *Settings → Secrets and variables → Actions* aggiungi `KEYSTORE_BASE6
 ```bash
 npm ci
 npm test            # logica
-npm run test:rules  # regole di sicurezza (serve firebase-tools e Java 21)
+npm run test:rules  # regole di sicurezza (serve firebase-tools e Java 25)
+npm run test:e2e    # percorso completo sugli emulatori, con due dispositivi e un collega
 npm run build       # genera dist/
 npm run demo        # genera demo/, con dati finti e senza rete
 ```

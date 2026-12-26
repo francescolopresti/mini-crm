@@ -8,7 +8,8 @@
     "build": "node scripts/build.mjs",
     "demo": "node scripts/build.mjs --demo",
     "test": "node --test test/model.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-minicrm \"node --test test/rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-minicrm \"node --test test/rules.test.mjs\"",
+    "test:e2e": "node scripts/build.mjs --emulatore && firebase emulators:exec --only auth,firestore --project mini-crm-509a0 \"node test/e2e.mjs\""
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
@@ -23,6 +24,7 @@
     "@capacitor/cli": "^7.6.11",
     "@firebase/rules-unit-testing": "^6.0.0",
     "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
     "sharp": "^0.35.6"
   }
 }
