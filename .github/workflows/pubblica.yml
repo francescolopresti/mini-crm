@@ -30,6 +30,8 @@ jobs:
         run: |
           npm install --global firebase-tools@16.0.1
           npm run test:rules
+      - name: Prova completa con due dispositivi e un collega
+        run: npm run test:e2e
       - run: npm run build
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with: { path: dist }
